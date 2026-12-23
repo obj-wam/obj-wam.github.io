@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obj-WAM: Imagine What Matters — Object-Centric World Action Model for Robust Robotic Manipulation</title>
+<meta name="description" content="Obj-WAM is an object-centric world action model that predicts the future 3D state of the task objects alongside RGB, and conditions its actions on their current gripper-relative geometry.">
+<meta property="og:title" content="Obj-WAM: Imagine What Matters">
+<meta property="og:description" content="An object-centric world action model: imagine the task objects in 3D, keep the rest of the scene as RGB.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://obj-wam.github.io/">
+<meta property="og:image" content="https://obj-wam.github.io/assets/video/intro.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://obj-wam.github.io/">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237c3aed'/%3E%3Cpath d='M9 12l7-4 7 4v8l-7 4-7-4z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 12l7 4 7-4M16 16v8' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 400 700; font-display: swap; src: url(assets/fonts/IBMPlexSans-400.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-style: italic; font-weight: 400; font-display: swap; src: url(assets/fonts/IBMPlexSans-400i.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(assets/fonts/IBMPlexMono-400.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/IBMPlexMono-500.woff2) format('woff2'); }
+:root {
+  color-scheme: light;
+  --ink: #171e27; --ink-2: #4a5260; --ink-3: #737a86;
+  --line: #e3e5e9; --line-2: #d3d6dc;
+  --bg: #fff; --bg-alt: #f6f7f9;
+  --brand: #7c3aed; --brand-ink: #6425d0; --brand-soft: #f2ecfe;
+  --c-fast: #c9ced6; --c-flex: #7ba7dd; --c-ours: #7c3aed; --c-pi: #e3c58b;
+  --ok: #1f9d55; --bad: #d64545;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(23,30,39,.05), 0 4px 16px rgba(23,30,39,.05);
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --top: 56px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--top) + 8px); -webkit-text-size-adjust: 100%; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.6; }
+a { color: var(--brand-ink); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
+img, video { max-width: 100%; height: auto; display: block; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+p { text-wrap: pretty; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+/* top bar */
+.topbar { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.92); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+.topbar-inner { max-width: 1120px; margin: 0 auto; padding: 0 24px; height: var(--top); display: flex; align-items: center; gap: 20px; }
+.brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 700; font-size: 17px; white-space: nowrap; flex: none; }
+.brand:hover { text-decoration: none; }
+.brand svg { width: 22px; height: 22px; }
+.toplinks { display: flex; gap: 2px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+.toplinks::-webkit-scrollbar { display: none; }
+.toplinks a { color: var(--ink-2); font-size: 14.5px; font-weight: 500; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+.toplinks a:hover { background: var(--bg-alt); color: var(--ink); text-decoration: none; }
+.toplinks a.active { color: var(--brand-ink); background: var(--brand-soft); }
+
+/* hero */
+.hero { padding: 54px 0 36px; text-align: center; }
+.hero h1 { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.h1-name { font-size: 56px; font-weight: 700; letter-spacing: -.02em; }
+.h1-name em { font-style: normal; color: var(--brand); }
+.h1-sub { font-size: 27px; font-weight: 500; max-width: 820px; }
+.authors { margin: 24px auto 0; max-width: 900px; font-size: 18px; font-style: italic; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 0; }
+.authors span:not(:last-child)::after { content: ","; margin-right: 10px; }
+.authors a { color: var(--brand-ink); }
+.authors a:hover { text-decoration: underline; }
+.authors sup, .affils sup { font-size: .66em; margin-left: 1px; color: var(--ink-2); font-style: normal; }
+.affils { margin: 10px auto 0; color: var(--ink-2); font-size: 14.5px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.affils sup { margin: 0 3px 0 0; }
+.author-notes { margin: 8px auto 0; color: var(--ink-3); font-size: 13.5px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; }
+
+button.btn { border: 0; cursor: pointer; font-family: var(--font); }
+
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 24px 0 34px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 500; font-size: 15px; line-height: 1.2; }
+.btn:hover { background: #2b3440; text-decoration: none; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn small { font-size: 12px; opacity: .8; font-weight: 400; }
+.btn-disabled, .btn-disabled:hover { background: #e7e9ed; color: var(--ink-2); cursor: default; }
+.teaser { margin: 0 auto; max-width: 1080px; }
+.teaser img { width: 100%; cursor: zoom-in; }
+
+/* at a glance */
+.glance { padding: 8px 0 56px; }
+
+.abstract { max-width: 860px; margin: 44px auto 0; }
+.eyebrow-h { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 600; text-align: center; margin-bottom: 10px; }
+.abstract p { margin: 0 0 12px; font-size: 16.5px; line-height: 1.7; text-align: justify; hyphens: auto; }
+
+/* sections */
+.sec { padding: 72px 0; }
+.sec-alt { background: var(--bg-alt); }
+.kicker { margin: 0 0 6px; color: var(--brand-ink); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+.sec h2 { font-size: 32px; font-weight: 600; }
+.h3-follow { font-size: 21px; margin: 56px 0 6px; }
+.lede { max-width: 880px; color: var(--ink-2); font-size: 16.5px; margin: 14px 0 28px; }
+
+.figure { margin: 0; background: #fff; border-radius: var(--radius); padding: 18px; border: 1px solid var(--line); }
+.figure img { width: 100%; cursor: zoom-in; }
+
+/* method cards */
+.cards3 { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 16px; }
+.mini { display: grid; grid-template-columns: 290px minmax(0, 1fr); column-gap: 32px; align-items: baseline; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 24px; font-size: 15px; color: var(--ink-2); line-height: 1.6; }
+.mini .mn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; margin-right: 8px; flex: none; }
+.mini h3 { display: flex; align-items: center; font-size: 16.5px; color: var(--ink); margin: 0; }
+.mini p { margin: 0; }
+.mini b { color: var(--ink); font-weight: 600; }
+
+.points { margin: 4px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 15px; display: grid; gap: 8px; }
+.points b { color: var(--ink); font-weight: 600; }
+
+/* players */
+.player { background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.player.wide { width: min(1320px, calc(100vw - 32px)); margin-left: calc((100% - min(1320px, calc(100vw - 32px))) / 2); }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 18px 0; }
+.chip { border: 1px solid var(--line-2); background: #fff; color: var(--ink-2); font: 500 14px/1 var(--font); padding: 7px 12px; border-radius: 999px; cursor: pointer; }
+.chip:hover { border-color: var(--ink-3); color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip .n { color: var(--ink-3); margin-left: 4px; font-weight: 400; }
+.chip[aria-pressed="true"] .n { color: #c9ced6; }
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); border-bottom: 1px solid var(--line); margin-top: 10px; }
+.tab { appearance: none; border: 0; background: 0; padding: 11px 8px 9px; cursor: pointer; text-align: center; font: 500 14px/1.25 var(--font); color: var(--ink-2); border-bottom: 3px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.tab .tsub { font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.tab:hover { background: var(--bg-alt); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); font-weight: 600; }
+.player-body { padding: 18px 22px 18px; }
+.colheads { display: grid; gap: 0; margin-bottom: 6px; }
+.colheads div { text-align: center; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.colheads div small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-3); }
+.colheads div.ours { color: var(--brand-ink); }
+.stage { position: relative; border-radius: 8px; overflow: hidden; background: #eef0f3; }
+.stage video { width: 100%; }
+.stage .sep { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
+.stage .ours-box { position: absolute; top: 0; bottom: 0; border: 3px solid var(--brand); border-radius: 6px; pointer-events: none; }
+.badge { position: absolute; bottom: 7%; transform: translateX(-50%) scale(.9); padding: .28em .9em; border-radius: 6px; background: rgba(20,24,31,.78); font-weight: 700; font-size: clamp(11px, 1.25vw, 17px); letter-spacing: .01em; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
+.badge.on { opacity: 1; transform: translateX(-50%) scale(1); }
+.badge.ok { color: #7ef0b5; }
+.badge.bad { color: #ff8a8a; }
+.label-sm { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 600; margin: 14px 0 6px; }
+.instr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.instr { margin: 0; padding: 11px 14px; background: var(--bg-alt); border-radius: 8px; font-size: 14.5px; line-height: 1.55; }
+.instr .src { color: var(--ink-3); font-size: 13px; margin-left: 8px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 8px; margin-left: 8px; vertical-align: 1px; }
+.tag.rand { color: #a14a12; background: #fbe9df; }
+.tag.clean { color: #3b5b2a; background: #e6f2dc; }
+
+.tag.spd { color: var(--ink-2); background: #e9ebef; }
+.ctrl { display: flex; gap: 8px; }
+.pill { appearance: none; border: 1px solid var(--line-2); background: #fff; color: var(--ink-2); font: 500 13.5px/1 var(--font); padding: 8px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.pill:hover { border-color: var(--ink-3); color: var(--ink); }
+
+/* tables */
+.table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+.lb { border-collapse: collapse; width: 100%; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.lb th, .lb td { padding: 8px 14px; text-align: right; white-space: nowrap; }
+.lb th:first-child, .lb td:first-child { text-align: left; }
+.lb th.l, .lb td.l { text-align: left; }
+.lb thead th { font-size: 13px; color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--line-2); }
+
+.lb tbody tr { border-top: 1px solid var(--line); }
+.lb tbody tr:first-child { border-top: 0; }
+.lb tbody tr.sep-top { border-top: 1.5px solid var(--line-2); }
+.lb td.best { font-weight: 700; }
+.lb tr.ours td { background: var(--brand-soft); }
+.lb tr.ours td:first-child, .lb tr.ours td.name { font-weight: 700; color: var(--brand-ink); }
+.lb .type { color: var(--ink-3); font-size: 12.5px; }
+.lb sup { color: var(--ink-3); font-size: 11px; margin-left: 1px; }
+
+.tbl-panel[hidden] { display: none; }
+.table-wrap.narrow { max-width: 820px; }
+.lb td.num, .lb th.num { width: 22%; }
+
+/* bar charts */
+
+.swipe-hint { display: none; color: var(--ink-3); font-size: 12.5px; margin: 6px 0 0; text-align: center; }
+
+/* cite */
+.code-card { position: relative; background: #11161d; border-radius: var(--radius); }
+.code-card pre { margin: 0; padding: 20px 22px; overflow-x: auto; color: #e6e9ee; font: 13.5px/1.65 var(--mono); }
+.copy { position: absolute; top: 10px; right: 10px; border: 1px solid #39424f; background: #1b222c; color: #c9d0da; font: 500 12.5px/1 var(--font); padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.copy:hover { background: #252e3a; color: #fff; }
+
+.footer { border-top: 1px solid var(--line); padding: 28px 0 40px; }
+.footer p { margin: 0; color: var(--ink-3); font-size: 13.5px; }
+
+/* lightbox */
+.lightbox { position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(15,20,28,.6); cursor: zoom-out; }
+.lightbox.open { display: flex; }
+.lightbox img { max-height: 92vh; width: auto; border-radius: 10px; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+
+section[id] { scroll-margin-top: 64px; }
+a:focus-visible, button:focus-visible, video:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+.mini p { text-align: justify; hyphens: auto; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; }  }
+@media (max-width: 900px) {
+  .topbar-inner { padding: 0 16px; gap: 12px; }
+  .toplinks { margin-left: 4px; }
+  .toplinks a { font-size: 13.5px; padding: 6px 8px; }
+  
+  
+  
+  
+  
+  
+  .mini { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  
+}
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  .hero { padding: 34px 0 26px; }
+  .h1-name { font-size: 42px; }
+  .h1-sub { font-size: 20px; }
+  .sec { padding: 52px 0; }
+  .sec h2 { font-size: 25px; }
+  .lede { font-size: 15.5px; }
+  
+  .player-body { padding: 12px; }
+  .instr-row { grid-template-columns: 1fr; }
+  .tab .tsub { display: none; }
+  .abstract p, .mini p { text-align: left; hyphens: manual; }
+  .stage-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .stage-scroll .stage-inner { width: 820px; }
+  .swipe-hint { display: block; }
+  .lb th, .lb td { padding: 7px 9px; font-size: 13.5px; }
+  #tbl-rt .lb th:first-child, #tbl-rt .lb td:first-child, #tbl-lb .lb th:first-child, #tbl-lb .lb td:first-child { display: none; }
+}
+/* compact method cards, sized prediction frame, partial badge */
+.cards3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mini { display: block; padding: 18px 20px; }
+.mini h3 { margin: 0 0 8px; }
+.pred-frame { margin: 0 auto; }
+.badge.mid { color: #ffd27a; }
+@media (max-width: 900px) { .cards3 { grid-template-columns: minmax(0, 1fr); } }
+/* real-robot charts */
+.rchart { margin: 28px 0 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px 12px;
+  width: min(1320px, calc(100vw - 32px)); margin-left: calc((100% - min(1320px, calc(100vw - 32px))) / 2); }
+.rchart .take { margin: 0 0 10px; font-size: 15.5px; color: var(--ink); }
+.rchart .take b { color: var(--brand-ink); }
+.rchart .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--ink-2); }
+.rchart .legend span:last-child { color: var(--ink); font-weight: 600; }
+.rchart .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.rchart .panels { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 22px; margin-top: 6px; }
+.rchart .ptitle { font-size: 12.5px; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 0; }
+.rchart .cscroll { overflow-x: auto; }
+.rchart svg { display: block; width: 100%; height: auto; }
+.rchart svg .grid { stroke: #eceef2; stroke-width: 1; }
+.rchart svg .grid.base { stroke: #c4c8cf; }
+.rchart svg .ytick { font-size: 10px; fill: var(--ink-3); text-anchor: end; }
+.rchart svg .val { font-size: 10.5px; fill: var(--ink-3); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.rchart svg .val.ours { fill: var(--brand-ink); font-weight: 700; font-size: 11.5px; }
+.rchart svg .xl { font-size: 12.5px; fill: var(--ink-2); text-anchor: middle; }
+.rchart svg .xl.hi { fill: var(--ink); font-weight: 700; }
+.rchart svg .band { fill: var(--brand-soft); }
+
+@media (max-width: 900px) {
+  .rchart .panels { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .rchart svg.seen { min-width: 620px; }
+  .rchart svg.unseen { max-width: 420px; }
+}
+/* value bars in simulation tables */
+td.dbar { position: relative; min-width: 150px; }
+td.dbar .db { position: absolute; left: 10px; top: 50%; height: 12px; transform: translateY(-50%); background: #e6e9ee; border-radius: 3px; }
+td.dbar .db.o { background: #d8c6fb; }
+td.dbar .dv { position: relative; }
+/* takeaway line, phone tables */
+p.take-line { font-size: 15.5px; color: var(--ink); margin: 2px 0 14px; }
+p.take-line b { color: var(--brand-ink); }
+@media (max-width: 640px) { td.dbar { min-width: 0; } td.dbar .db { display: none; } }
+/* video block */
+.teaser video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
+/* condition tag, table key */
+.tag.gt { color: #7a4d00; background: #fdf0d5; }
+.lb thead th .th-key { font-weight: 400; color: var(--ink-3); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top" aria-label="Obj-WAM home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#7c3aed"/><path d="M9 12l7-4 7 4v8l-7 4-7-4z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M9 12l7 4 7-4M16 16v8" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+      Obj-WAM</a>
+    <nav class="toplinks" aria-label="Sections">
+      <a href="#method">Method</a>
+      <a href="#robot">Real robot</a>
+      <a href="#simulation">Simulation</a>
+      <a href="#imagination">Imagined futures</a>
+      <a href="#cite">Cite</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ============================================================ HERO -->
+<section class="hero">
+  <div class="wrap">
+    <h1><span class="h1-name">Obj-<em>WAM</em></span><span class="h1-sub">Imagine What Matters: Object-Centric World Action Model for Robust Robotic Manipulation</span></h1>
+    <p class="authors">
+      <span><a href="https://kim-junseong.github.io/" target="_blank" rel="noopener">Kim Jun-Seong</a><sup>1,2,*</sup></span>
+      <span><a href="https://scholar.google.com/citations?user=k0qC-7AAAAAJ" target="_blank" rel="noopener">Xitong Yang</a><sup>1</sup></span>
+      <span><a href="https://fujenchu.github.io/" target="_blank" rel="noopener">Fu-Jen Chu</a><sup>1</sup></span>
+      <span><a href="https://sizhean.github.io/" target="_blank" rel="noopener">Sizhe An</a><sup>1</sup></span>
+      <span><a href="https://ami.kaist.ac.kr/members/tae-hyun-oh" target="_blank" rel="noopener">Tae-Hyun Oh</a><sup>3</sup></span>
+      <span><a href="https://jia-wei-liu.github.io/" target="_blank" rel="noopener">Jia-Wei Liu</a><sup>1,†</sup></span>
+    </p>
+    <div class="affils">
+      <span><sup>1</sup>Meta Reality Labs Research</span>
+      <span><sup>2</sup>Pohang University of Science and Technology (POSTECH)</span>
+      <span><sup>3</sup>Korea Advanced Institute of Science and Technology (KAIST)</span>
+    </div>
+    <p class="author-notes"><span>*Work done during an internship at Meta.</span><span>†Corresponding author.</span></p>
+    <div class="buttons">
+      <a class="btn" href="assets/paper.pdf" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 2v6h6M9 13h8M9 17h8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        Paper</a>
+      <span class="btn btn-disabled" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        arXiv <small>coming soon</small></span>
+      <span class="btn btn-disabled" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Code <small>coming soon</small></span>
+      <a class="btn" href="#cite">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h4v4H7zM7 11c0 3-1 5-3 6M15 7h4v4h-4zM15 11c0 3-1 5-3 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        BibTeX</a>
+    </div>
+    <figure class="teaser" id="video">
+      <video id="main-video" controls playsinline preload="metadata" poster="assets/video/intro.jpg" src="assets/video/intro.mp4"></video>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ ABSTRACT -->
+<section class="glance">
+  <div class="wrap">
+    <div class="abstract">
+      <h2 class="eyebrow-h">Abstract</h2>
+      <p>World action models (WAMs) turn video generators into robot policies by jointly predicting future observations and actions.
+        Recent WAMs enrich these predictions with scene-wide geometry and semantics, allocating predictive capacity to both task-relevant objects and task-irrelevant scene elements.
+        Inspired by human manipulation, where gaze focuses on task-relevant objects and anticipates grasping and placement, we introduce Obj-WAM, an object-centric WAM that models task objects through two complementary representations: object-state and object-geometry.
+        Object-state encodes current object poses and predicts their future evolution through a camera-aligned object-state video, capturing object pose, shape, and identity over time.
+        Object-geometry provides dense 3D surface points with DINO features in gripper-relative coordinates, conditioning action generation with geometric information.
+        Together, they connect future object-state prediction with geometry-aware action generation.
+        We further employ stream dropout during training to enable flexible inference with varying availability of object inputs and predicted futures.
+        Experiments on RoboTwin&nbsp;2.0, LIBERO-Plus, and six real-world manipulation tasks show that Obj-WAM consistently improves robustness to unseen perturbations and multi-step object placement over prior WAMs.
+        On the real robot, Obj-WAM improves success rates over Flex-π by 30 percentage points on two-step placement tasks and 20.2 percentage points under unseen backgrounds and clutter.
+        Notably, these gains persist with RGB-only inputs and without test-time future generation, indicating that object-state prediction improves the learned policy itself.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ METHOD -->
+<section class="sec sec-alt" id="method">
+  <div class="wrap">
+    <p class="kicker">Method</p>
+    <h2>Imagine the task objects in 3D, keep the scene as RGB</h2>
+    <p class="lede">Obj-WAM is a Mixture-of-Transformers WAM initialized from Wan2.2-5B. It keeps full-scene RGB prediction and adds two representations of the task objects, built from meshes and poses obtained with SAM&nbsp;3, SAM&nbsp;3D, and FoundationPose.</p>
+
+    <figure class="figure">
+      <img src="assets/img/method.webp" loading="lazy" decoding="async" width="2400" height="994" alt="Obj-WAM architecture and attention mask" data-zoom>
+    </figure>
+
+    <div class="cards3">
+      <div class="mini">
+        <h3><span class="mn">1</span>Object-state video</h3>
+        <p>Renders only the task objects in every camera view, with <b>NOCS colors</b> (3D surface coordinates), an oriented <b>3D box</b>, and an <b>instance hue</b>. It matches the RGB format, so the same VAE and video expert predict its future next to the future RGB.</p>
+      </div>
+      <div class="mini">
+        <h3><span class="mn">2</span>Object-geometry tokens</h3>
+        <p>128 surface points per task object with DINOv2 features, in <b>gripper coordinates</b>. Every action-expert block reads them through gated cross-attention, which supplies the metric geometry the video leaves implicit.</p>
+      </div>
+      <div class="mini">
+        <h3><span class="mn">3</span>Stream dropout</h3>
+        <p>Following Flex-π, training randomly drops input streams, so one model acts <b>with or without object inputs</b> and <b>with or without generated futures</b>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ REAL ROBOT -->
+<section class="sec" id="robot">
+  <div class="wrap">
+    <p class="kicker">Real robot</p>
+    <h2>Precise multi-step placement from RGB alone</h2>
+    <p class="lede">A Franka Research&nbsp;3 arm with two exterior cameras and a wrist camera, trained on 52–70 teleoperated demonstrations per task. At test time all models receive RGB only, and the WAMs use action-only inference.</p>
+    <div class="player wide" id="rr-player">
+      <div class="seg" id="rr-seg"></div>
+      <div class="tabs" role="tablist" id="rr-tabs"></div>
+      <div class="player-body">
+        <div class="stage-scroll"><div class="stage-inner">
+          <div class="colheads" id="rr-heads"></div>
+          <div class="stage" id="rr-stage"><video id="rr-video" muted playsinline autoplay preload="metadata"></video></div>
+        </div></div>
+        <p class="swipe-hint">Swipe sideways to see all three models.</p>
+        <p class="label-sm">Task</p>
+        <div class="instr-row">
+          <p class="instr" id="rr-instr"></p>
+          <div class="ctrl"><button class="pill" id="rr-play" type="button">Pause</button><button class="pill" id="rr-slow" type="button">0.5&times; speed</button></div>
+        </div>
+      </div>
+    </div>
+
+    <figure class="rchart" id="real-chart">
+      <p class="take">Best or tied on 5 of 6 tasks: <b>+14.0 points</b> over Flex-π on the 6-task mean and <b>+20.2 points</b> under unseen backgrounds and clutter.</p>
+      <div class="legend" id="real-legend"></div>
+      <div class="panels">
+        <div><p class="ptitle">Seen scenes</p><div class="cscroll"><div id="chart-seen"></div></div><p class="swipe-hint">Swipe the chart sideways to see all tasks.</p></div>
+        <div><p class="ptitle">Unseen backgrounds &amp; clutter</p><div class="cscroll"><div id="chart-unseen"></div></div></div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ SIMULATION -->
+<section class="sec sec-alt" id="simulation">
+  <div class="wrap">
+    <p class="kicker">Simulation benchmarks</p>
+    <h2>Best on both simulation benchmarks</h2>
+    <p class="lede"><b>RoboTwin&nbsp;2.0:</b> nine tasks, trained and tested in clean scenes. <b>LIBERO-Plus:</b> trained on standard LIBERO demonstrations and tested on 10,030 instances under seven perturbation types.</p>
+
+    <p class="take-line">Highest success on both benchmarks: <b>84.0%</b> on RoboTwin&nbsp;2.0 (Flex-π 83.4) and <b>93.8%</b> under LIBERO-Plus perturbations (Flex-π 88.3).</p>
+    <div class="seg" style="padding:0 0 12px" id="tbl-seg">
+      <button class="chip" aria-pressed="true" data-t="rt" type="button">RoboTwin&nbsp;2.0</button>
+      <button class="chip" aria-pressed="false" data-t="lb" type="button">LIBERO / LIBERO-Plus</button>
+    </div>
+    <div class="table-wrap tbl-panel narrow" id="tbl-rt">
+      <table class="lb">
+        <thead><tr><th>Type</th><th class="l">Method <span class="th-key">(<sup>†</sup>&nbsp;reported)</span></th><th class="num">RoboTwin&nbsp;2.0</th></tr></thead>
+        <tbody>
+          <tr><td class="type">Policy</td><td class="l">DP<sup>†</sup></td><td>55.4</td></tr>
+          <tr><td class="type"></td><td class="l">ACT<sup>†</sup></td><td>60.4</td></tr>
+          <tr><td class="type"></td><td class="l">DP3<sup>†</sup></td><td>81.2</td></tr>
+          <tr><td class="type"></td><td class="l">Flow (action-only)<sup>†</sup></td><td>73.2</td></tr>
+          <tr class="sep-top"><td class="type">VLA</td><td class="l">π<sub>0</sub><sup>†</sup></td><td>71.4</td></tr>
+          <tr class="sep-top"><td class="type">WAM</td><td class="l">BoxWAM<sup>†</sup></td><td>78.3</td></tr>
+          <tr><td class="type"></td><td class="l">Fast-WAM</td><td>72.0</td></tr>
+          <tr><td class="type"></td><td class="l">Cosmos-Policy</td><td>81.6</td></tr>
+          <tr><td class="type"></td><td class="l">Flex-π</td><td>83.4</td></tr>
+          <tr class="ours"><td class="type"></td><td class="l name">Obj-WAM (ours)</td><td class="best">84.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap tbl-panel narrow" id="tbl-lb" hidden>
+      <table class="lb">
+        <thead><tr><th>Type</th><th class="l">Method <span class="th-key">(<sup>†</sup>&nbsp;reported)</span></th><th class="num">LIBERO</th><th class="num">LIBERO-Plus</th></tr></thead>
+        <tbody>
+          <tr><td class="type">VLA</td><td class="l">π<sub>0.5</sub><sup>†</sup></td><td>96.9</td><td>85.7</td></tr>
+          <tr><td class="type"></td><td class="l">OpenVLA-OFT<sup>†</sup></td><td>97.1</td><td>69.6</td></tr>
+          <tr><td class="type"></td><td class="l">RIPT-VLA<sup>†</sup></td><td>97.5</td><td>68.4</td></tr>
+          <tr><td class="type"></td><td class="l">π<sub>0</sub><sup>†</sup></td><td>94.2</td><td>53.6</td></tr>
+          <tr><td class="type"></td><td class="l">π<sub>0</sub>-FAST<sup>†</sup></td><td>85.5</td><td>61.6</td></tr>
+          <tr><td class="type"></td><td class="l">UniVLA<sup>†</sup></td><td>95.2</td><td>42.9</td></tr>
+          <tr><td class="type"></td><td class="l">NORA<sup>†</sup></td><td>87.9</td><td>39.0</td></tr>
+          <tr><td class="type"></td><td class="l">OpenVLA<sup>†</sup></td><td>76.5</td><td>15.6</td></tr>
+          <tr class="sep-top"><td class="type">WAM</td><td class="l">Cosmos-Policy<sup>†</sup></td><td>98.5</td><td>82.4</td></tr>
+          <tr><td class="type"></td><td class="l">Fast-WAM</td><td>97.6</td><td>70.8</td></tr>
+          <tr><td class="type"></td><td class="l">Flex-π</td><td>98.2</td><td>88.3</td></tr>
+          <tr class="ours"><td class="type"></td><td class="l name">Obj-WAM (ours)</td><td class="best">99.2</td><td class="best">93.8</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="h3-follow">Rollouts</h3>
+    <div class="player wide" id="roll-player">
+      <div class="seg" id="roll-seg"></div>
+      <div class="tabs" role="tablist" id="roll-tabs"></div>
+      <div class="player-body">
+        <div class="stage-scroll"><div class="stage-inner">
+          <div class="colheads" id="roll-heads"></div>
+          <div class="stage" id="roll-stage"><video id="roll-video" muted playsinline autoplay preload="metadata"></video></div>
+        </div></div>
+        <p class="swipe-hint">Swipe sideways to see all three models.</p>
+        <p class="label-sm">Task</p>
+        <div class="instr-row">
+          <p class="instr" id="roll-instr"></p>
+          <div class="ctrl"><button class="pill" id="roll-play" type="button">Pause</button><button class="pill" id="roll-slow" type="button">0.5&times; speed</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ IMAGINATION -->
+<section class="sec" id="imagination">
+  <div class="wrap">
+    <p class="kicker">Imagined futures</p>
+    <h2>What Obj-WAM predicts</h2>
+    <p class="lede">Each clip shows the future RGB frames and object-state video that Obj-WAM generates in one call. The object-state video shows where and how each task object will move.</p>
+    <div class="player" id="pred-player">
+      <div class="seg" id="pred-seg"></div>
+      <div class="tabs" role="tablist" id="pred-tabs"></div>
+      <div class="player-body">
+        <div class="pred-frame" id="pred-frame">
+          <div class="colheads" style="grid-template-columns: 1fr 1fr"><div>Generated RGB</div><div class="ours">Generated object-state video</div></div>
+          <div class="stage"><video id="pred-video" muted loop playsinline autoplay preload="metadata"></video></div>
+        </div>
+        <p class="label-sm">Task</p>
+        <div class="instr-row">
+          <p class="instr" id="pred-instr"></p>
+          <div class="ctrl"><button class="pill" id="pred-play" type="button">Pause</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CITE -->
+<section class="sec sec-alt" id="cite">
+  <div class="wrap">
+    <p class="kicker">Citation</p>
+    <h2>BibTeX</h2>
+    <div class="code-card" style="margin-top:20px">
+      <button class="copy" id="copy-bib" type="button">Copy</button>
+<pre id="bib-text">@article{objwam,
+  title   = {Imagine What Matters: Object-Centric World Action Model
+             for Robust Robotic Manipulation},
+  author  = {Kim, Jun-Seong and Yang, Xitong and Chu, Fu-Jen and An, Sizhe
+             and Oh, Tae-Hyun and Liu, Jia-Wei},
+  journal = {},
+  year    = {2026}
+}</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap"><p>&copy; 2026 the Obj-WAM authors.</p></div>
+</footer>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------------- data ----------------
+  const TASK = { beat_block_hammer: 'Beat Block Hammer', lift_pot: 'Lift Pot', pick_dual_bottles: 'Pick Dual Bottles', click_alarmclock: 'Click Alarm Clock' };
+  const ROLL = {
+    robotwin: [
+      { id: 'rx07', instr: 'Use the right arm to grab the hammer with black handle then beat block', task: 'beat_block_hammer', cond: 'black-handle hammer', speed: 2, dur: 10.033, b: [['Fail', 9.433], ['Fail', 9.433], ['Success', 7.633]] },
+      { id: 'rx44', instr: 'Lift the brown bottle and the green bottle using both arms.', task: 'pick_dual_bottles', cond: '', speed: 4, dur: 10.033, b: [['Fail', 9.433], ['Fail', 9.433], ['Success', 2.233]] },
+      { id: 'rx13', instr: 'Press the top button on the alarm-clock for bedside table', task: 'click_alarmclock', cond: '', speed: 4, dur: 10.033, b: [["Fail", 9.433], ["Success", 1.633], ["Success", 1.633]] },
+      { id: 'rx09', instr: 'Grab the silver hammer head and claw and beat the block.', task: 'beat_block_hammer', cond: 'silver hammer', speed: 2, dur: 10.033, b: [["Fail", 9.433], ["Success", 5.433], ["Success", 5.366]] },
+      { id: 'rx32', instr: 'Lift the gray kitchenpot with rounded edges using both arms', task: 'lift_pot', cond: '', speed: 1.5, dur: 7.767, b: [['Success', 7.5], ['Success', 7.767], ['Success', 7.5]] },
+    ],
+    liberoplus: [
+      { id: 'lp_current_02', task: 'turn on the stove and put the moka pot on it', label: 'Moka pot on stove', cond: 'Camera viewpoints', speed: 4, dur: 8.767, b: [['Fail', 8.167], ['Fail', 8.167], ['Success', 2.8]] },
+      { id: 'lp_current_09', task: 'put the black bowl in the bottom drawer of the cabinet and close it', label: 'Bowl in drawer', cond: 'Camera viewpoints', speed: 4, dur: 8.767, b: [['Success', 2.467], ['Fail', 8.167], ['Success', 2.534]] },
+      { id: 'lp_current_10', task: 'can you put the book in the back compartment of the caddy', label: 'Book in caddy', cond: 'Language instructions', speed: 4, dur: 8.767, b: [['Success', 2.467], ['Fail', 8.167], ['Success', 2.2]] },
+    ],
+  };
+  const MODELS = ['Fast-WAM', 'Flex-π', 'Obj-WAM (ours)'];
+  // Real robot: exterior camera; in each example the three models start from the same object layout
+  const RR = {
+    seen: [
+      {"id": "rr_stack", "label": "Stack Color Blocks", "cond": "seen scene", "desc": "Stack the green block on the red block, then the blue block on top.", "speed": 6, "dur": 16.267, "b": [["Fail", 16.267], ["Partial", 16.257], ["Success", 5.389]]},
+      {"id": "rr_nest", "label": "Nest Cups", "cond": "seen scene", "desc": "Nest the orange cup in the red cup, then both in the blue cup.", "speed": 3, "dur": 15.933, "b": [["Fail", 15.933], ["Fail", 9.912], ["Success", 8.312]]},
+      {"id": "rr_match", "label": "Match Blocks", "cond": "seen scene", "desc": "Put each block in the cup of the same color.", "speed": 6, "dur": 16.267, "b": [["Success", 5.078], ["Partial", 16.267], ["Success", 6.134]]},
+      {"id": "rr_box", "label": "Put Cup in Box", "cond": "seen scene", "desc": "Put the blue cup in the box.", "speed": 6, "dur": 16.833, "b": [["Fail", 16.833], ["Success", 2.978], ["Success", 3.067]]},
+      {"id": "rr_mouse", "label": "Align Mouse", "cond": "seen scene", "desc": "Rotate the mouse and place it on the board.", "speed": 4, "dur": 15.167, "b": [["Fail", 7.95], ["Fail", 15.151], ["Success", 6.017]]},
+      {"id": "rr_tool", "label": "Align Tool", "cond": "seen scene", "desc": "Rotate the screwdriver and place it in the wooden holder.", "speed": 4, "dur": 14.4, "b": [["Success", 6.117], ["Fail", 14.384], ["Success", 5.267]]}
+    ],
+    unseen: [
+      {"id": "rr_match_bg", "label": "Match Blocks", "cond": "unseen background", "desc": "Put each block in the cup of the same color.", "speed": 6, "dur": 16.267, "b": [["Fail", 16.267], ["Partial", 6.712], ["Success", 4.856]]},
+      {"id": "rr_match_clutter", "label": "Match Blocks", "cond": "unseen clutter", "desc": "Put each block in the cup of the same color.", "speed": 6, "dur": 16.067, "b": [["Fail", 14.701], ["Fail", 16.057], ["Success", 4.867]]},
+      {"id": "rr_box_bg", "label": "Put Cup in Box", "cond": "unseen background", "desc": "Put the blue cup in the box.", "speed": 4, "dur": 16.967, "b": [["Fail", 16.967], ["Success", 4.784], ["Success", 4.334]]},
+      {"id": "rr_box_clutter", "label": "Put Cup in Box", "cond": "unseen clutter", "desc": "Put the blue cup in the box.", "speed": 4, "dur": 15.333, "b": [["Fail", 15.318], ["Success", 3.85], ["Success", 4.25]]}
+    ],
+  };
+
+  const PRED = [
+    { id: 'rx19', dom: 'RoboTwin 2.0', label: 'Grab Roller', sub: 'clean scene', instr: 'Grab the roller with tapered tips on the table with arms.' },
+    { id: 'rx02', dom: 'RoboTwin 2.0', label: 'Adjust Bottle', sub: 'clean scene', instr: 'Pick up the plastic soda bottle from the table head-up.' },
+    { id: 'lp15', dom: 'LIBERO-Plus', label: 'Bowl to plate', sub: 'robot initial state', instr: 'pick up the black bowl on the stove and place it on the plate', tag: 'GT object states' },
+    { id: 'lp17', dom: 'LIBERO-Plus', label: 'Wine bottle', sub: 'lighting', instr: 'put the wine bottle on top of the cabinet', tag: 'GT object states' },
+    { id: 'lp10', dom: 'LIBERO-Plus', label: 'Book in caddy', sub: 'language', instr: 'can you put the book in the back compartment of the caddy', tag: 'GT object states' },
+    { id: 'gc03w', dom: 'Real robot', label: 'Nest Cups', sub: 'wrist camera', desc: 'Nest the orange cup in the red cup, then both in the blue cup.', tag: 'offline · not executed' },
+  ];
+  const PRED_MAXW = { 'RoboTwin 2.0': 968, 'LIBERO-Plus': 648, 'Real robot': 1032 };
+
+  // unseen scenes: per method, [backgrounds, clutter, average over all trials]
+  const OOD = [[16.7, 0.0, 10.0], [72.2, 33.3, 56.7], [80.6, 70.8, 76.9]];
+  const REAL = [
+    ['π<sub>0.5</sub>', [63.3, 70.0, 50.0, 20.0, 16.7, 0.0, 33.3]],
+    ['Fast-WAM', [83.3, 70.0, 46.7, 46.7, 52.8, 25.0, 51.5]],
+    ['Flex-π', [80.0, 100.0, 60.0, 53.3, 58.3, 41.7, 63.7]],
+    ['Obj-WAM (ours)', [96.7, 100.0, 90.0, 83.3, 55.6, 55.6, 77.7]],
+  ];
+
+  // ---------------- top bar: active section ----------------
+  const links = $$('.toplinks a');
+  const secObs = new IntersectionObserver((entries) => {
+    entries.forEach((e) => { if (e.isIntersecting) links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id)); });
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  $$('main section[id]').forEach((s) => secObs.observe(s));
+
+  // ---------------- play looping clips only while visible ----------------
+  if (calm) $$('video[autoplay]').forEach((v) => { v.removeAttribute('autoplay'); v.pause(); });
+  const vidObs = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      const v = e.target;
+      if (e.isIntersecting) { if (!v.dataset.userPaused && !calm) v.play().catch(() => {}); } else { v.pause(); }
+    });
+  }, { threshold: 0.2 });
+
+  function playToggle(btn, video) {
+    btn.addEventListener('click', () => {
+      if (video.paused) { video.play().catch(() => {}); delete video.dataset.userPaused; btn.textContent = 'Pause'; }
+      else { video.pause(); video.dataset.userPaused = '1'; btn.textContent = 'Play'; }
+    });
+  }
+  function makeTab(label, sub, onClick, cls = 'tab') {
+    const b = document.createElement('button');
+    b.className = cls; b.type = 'button'; b.setAttribute('role', 'tab');
+    b.innerHTML = `<span>${label}</span>${sub ? `<span class="tsub">${sub}</span>` : ''}`;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function makeChips(el, groups, onPick) {
+    el.innerHTML = '';
+    groups.forEach((g, i) => {
+      const c = document.createElement('button');
+      c.className = 'chip'; c.type = 'button'; c.dataset.k = g.key;
+      c.innerHTML = `${g.label}<span class="n">${g.n}</span>`;
+      c.addEventListener('click', () => onPick(g.key));
+      el.appendChild(c);
+    });
+    return (k) => $$('.chip', el).forEach((c) => c.setAttribute('aria-pressed', c.dataset.k === k ? 'true' : 'false'));
+  }
+
+  // ---------------- side-by-side comparisons (simulation, real robot) ----------------
+  function comparePlayer(o) {
+    const video = $(`#${o.p}-video`), stage = $(`#${o.p}-stage`), heads = $(`#${o.p}-heads`), tabs = $(`#${o.p}-tabs`);
+    const keys = Object.keys(o.groups);
+    let group = keys[0], cur = null, slow = false, holdTimer = null;
+    const setChip = o.seg ? makeChips($(`#${o.p}-seg`), keys.map((k) => ({ key: k, label: o.groupLabel[k], n: o.groups[k].length })),
+      (k) => { group = k; build(); show(0); }) : () => {};
+    function build() {
+      setChip(group);
+      tabs.innerHTML = '';
+      o.groups[group].forEach((c, i) => tabs.appendChild(makeTab(o.tabLabel(c, group), o.tabSub(c, group), () => show(i))));
+      heads.style.gridTemplateColumns = 'repeat(3, 1fr)';
+      heads.innerHTML = MODELS.map((m, i) => `<div class="${i === 2 ? 'ours' : ''}">${m}${o.headSub ? o.headSub(group) : ''}</div>`).join('');
+      $$('.sep, .ours-box, .badge', stage).forEach((n) => n.remove());
+      [1, 2].forEach((k) => { const d = document.createElement('div'); d.className = 'sep'; d.style.left = `calc(${(100 * k / 3).toFixed(4)}% - 1px)`; stage.appendChild(d); });
+      const ob = document.createElement('div'); ob.className = 'ours-box'; ob.style.left = '66.6667%'; ob.style.right = '0'; stage.appendChild(ob);
+      for (let k = 0; k < 3; k++) { const b = document.createElement('div'); b.className = 'badge'; b.style.left = `${(100 * (2 * k + 1) / 6).toFixed(4)}%`; stage.appendChild(b); }
+    }
+    function badges(t, final) {
+      const els = $$('.badge', stage);
+      cur.b.forEach(([lab, at], k) => {
+        const on = final || t >= Math.min(at, cur.dur - 0.3);
+        const cls = lab === 'Success' ? 'ok' : (lab === 'Partial' ? 'mid' : 'bad');
+        els[k].textContent = lab; els[k].className = `badge ${cls}${on ? ' on' : ''}`;
+      });
+    }
+    function tick() { if (cur) badges(video.currentTime, false); requestAnimationFrame(tick); }
+    function show(i) {
+      cur = o.groups[group][i];
+      clearTimeout(holdTimer);
+      $$('.tab', tabs).forEach((t, j) => t.setAttribute('aria-selected', j === i ? 'true' : 'false'));
+      video.poster = `assets/video/${o.asset(cur)}.jpg`;
+      video.src = `assets/video/${o.asset(cur)}.mp4`;
+      delete video.dataset.userPaused; $(`#${o.p}-play`).textContent = 'Pause';
+      video.play().catch(() => {});
+      badges(0, false);
+      $(`#${o.p}-instr`).innerHTML = o.instr(cur, group);
+    }
+    video.addEventListener('ended', () => {
+      badges(cur.dur, true);
+      holdTimer = setTimeout(() => { video.currentTime = 0; if (!video.dataset.userPaused) video.play().catch(() => {}); }, 1600);
+    });
+    video.addEventListener('loadeddata', () => { video.playbackRate = slow ? 0.5 : 1; });
+    playToggle($(`#${o.p}-play`), video);
+    $(`#${o.p}-slow`).addEventListener('click', (e) => { slow = !slow; video.playbackRate = slow ? 0.5 : 1; e.target.textContent = slow ? '1× speed' : '0.5× speed'; });
+    vidObs.observe(video);
+    build(); show(0); tick();
+  }
+  comparePlayer({
+    p: 'rr', seg: true, groups: RR, groupLabel: { seen: 'Seen scenes', unseen: 'Unseen scenes' },
+    tabLabel: (c) => c.label, tabSub: (c, g) => (g === 'unseen' ? c.cond.replace('unseen ', '') : ''), asset: (c) => c.id,
+    instr: (c) => `${c.desc}<span class="tag ${c.cond.startsWith('unseen') ? 'rand' : 'clean'}">${c.cond}</span><span class="tag spd">played at ${c.speed}&times;</span>`,
+  });
+  comparePlayer({
+    p: 'roll', seg: true, groups: ROLL, groupLabel: { robotwin: 'RoboTwin 2.0', liberoplus: 'LIBERO-Plus' },
+    tabLabel: (c, g) => (g === 'robotwin' ? TASK[c.task] : c.label), tabSub: (c) => c.cond,
+    headSub: (g) => (g === 'liberoplus' ? '<small>third-person &middot; wrist</small>' : ''),
+    asset: (c) => `roll_${c.id}`,
+    instr: (c, g) => `“${g === 'robotwin' ? c.instr : c.task}”<span class="tag spd">${g === 'robotwin' ? `${Math.round(c.speed * 10)} env steps/s` : `${c.speed}&times; real time`}</span>${g === 'liberoplus' ? '<span class="tag gt">Obj-WAM: GT object states</span>' : ''}`,
+  });
+
+  // ---------------- tabbed player (predictions) ----------------
+  function tabbedPlayer(prefix, items, opts) {
+    const video = $(`#${prefix}-video`), tabs = $(`#${prefix}-tabs`);
+    const doms = [...new Set(items.map((x) => x.dom))];
+    let dom = doms[0];
+    const setChip = makeChips($(`#${prefix}-seg`), doms.map((d) => ({ key: d, label: d, n: items.filter((x) => x.dom === d).length })), (k) => { dom = k; build(); show(0); });
+    let list = [];
+    function build() {
+      setChip(dom);
+      list = items.filter((x) => x.dom === dom);
+      tabs.innerHTML = '';
+      list.forEach((x, i) => tabs.appendChild(makeTab(x.label, opts.tabSub(x), () => show(i))));
+    }
+    function show(i) {
+      const x = list[i];
+      $$('.tab', tabs).forEach((t, j) => t.setAttribute('aria-selected', j === i ? 'true' : 'false'));
+      if (opts.maxw) $(`#${prefix}-frame`).style.maxWidth = `${opts.maxw(x)}px`;
+      video.poster = `assets/video/${prefix}_${x.id}.jpg`;
+      video.src = `assets/video/${prefix}_${x.id}.mp4`;
+      if (opts.rate) { video.defaultPlaybackRate = opts.rate; video.playbackRate = opts.rate; }
+      delete video.dataset.userPaused; $(`#${prefix}-play`).textContent = 'Pause';
+      video.play().catch(() => {});
+      const ip = $(`#${prefix}-instr`), html = opts.instr(x);
+      ip.innerHTML = html;
+      ip.style.visibility = html ? 'visible' : 'hidden';
+      $(`#${prefix}-player .label-sm`).style.visibility = html ? 'visible' : 'hidden';
+    }
+    if (opts.rate) video.addEventListener('loadeddata', () => { video.playbackRate = opts.rate; });
+    playToggle($(`#${prefix}-play`), video);
+    vidObs.observe(video);
+    build(); show(0);
+  }
+  tabbedPlayer('pred', PRED, {
+    tabSub: (x) => x.sub,
+    maxw: (x) => PRED_MAXW[x.dom],
+    instr: (x) => (x.instr ? `“${x.instr}”` : (x.desc || '')) + (x.tag ? `<span class="tag gt">${x.tag}</span>` : ''),
+    rate: 2,
+  });
+
+  // ---------------- tables: value bars in the score columns ----------------
+  $$('#tbl-rt tbody tr, #tbl-lb tbody tr').forEach((tr) => {
+    const ours = tr.classList.contains('ours');
+    $$('td', tr).slice(-2).forEach((td) => {
+      const v = parseFloat(td.textContent);
+      if (Number.isNaN(v)) return;
+      td.classList.add('dbar');
+      td.innerHTML = `<span class="db${ours ? ' o' : ''}" style="width:calc((100% - 74px) * ${(v / 100).toFixed(3)})"></span><span class="dv">${td.innerHTML}</span>`;
+    });
+  });
+  // ---------------- tables ----------------
+  $$('#tbl-seg .chip').forEach((c) => c.addEventListener('click', () => {
+    $$('#tbl-seg .chip').forEach((o) => o.setAttribute('aria-pressed', o === c ? 'true' : 'false'));
+    $('#tbl-rt').hidden = c.dataset.t !== 'rt';
+    $('#tbl-lb').hidden = c.dataset.t !== 'lb';
+  }));
+  (function realCharts() {
+    const COL = ['var(--c-pi)', 'var(--c-fast)', 'var(--c-flex)', 'var(--c-ours)'];
+    $('#real-legend').innerHTML = REAL.map(([name], i) => `<span><i style="background:${COL[i]}"></i>${name}</span>`).join('');
+    const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+    function bars(el, labels, series, o) {
+      const W = o.w, H = 270, m = { l: 30, r: 6, t: 22, b: 42 };
+      const iw = W - m.l - m.r, ih = H - m.t - m.b, gw = iw / labels.length, pad = gw * 0.09, bw = (gw - 2 * pad) / series.length;
+      const y = (v) => m.t + ih * (1 - v / 100);
+      let g = '';
+      if (o.hiLast) g += `<rect class="band" x="${m.l + (labels.length - 1) * gw + 2}" y="${m.t - 18}" width="${gw - 4}" height="${ih + 18 + 36}" rx="6"/>`;
+      [0, 25, 50, 75, 100].forEach((t) => { g += `<line class="grid${t ? '' : ' base'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text class="ytick" x="${m.l - 5}" y="${y(t) + 3.5}">${t}</text>`; });
+      labels.forEach((lab, gi) => {
+        series.forEach((sr, si) => {
+          const v = sr.vals[gi], x = m.l + gi * gw + pad + si * bw;
+          g += `<rect x="${(x + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${(y(0) - y(v)).toFixed(1)}" rx="1.5" fill="${sr.color}"><title>${sr.name}: ${v.toFixed(1)}%</title></rect>`;
+          g += `<text class="val${sr.ours ? ' ours' : ''}" x="${(x + bw / 2).toFixed(1)}" y="${(y(v) - 4).toFixed(1)}">${fmt(v)}</text>`;
+        });
+        const hi = o.hiLast && gi === labels.length - 1;
+        lab.forEach((line, li) => { g += `<text class="xl${hi ? ' hi' : ''}" x="${(m.l + gi * gw + gw / 2).toFixed(1)}" y="${H - m.b + 16 + li * 14}">${line}</text>`; });
+      });
+      el.innerHTML = `<svg class="${o.cls}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.aria}">${g}</svg>`;
+    }
+    const ORD = [3, 2, 0, 1, 5, 4, 6];  // Stack, Nest, Match, Box, Mouse, Tool, Avg (REAL keeps the paper order)
+    bars($('#chart-seen'), [['Stack Color', 'Blocks'], ['Nest', 'Cups'], ['Match', 'Blocks'], ['Put Cup', 'in Box'], ['Align', 'Mouse'], ['Align', 'Tool'], ['Avg', '(6 tasks)']],
+      REAL.map(([name, v], i) => ({ name: name.replace(/<[^>]+>/g, ''), vals: ORD.map((k) => v[k]), color: COL[i], ours: i === 3 })),
+      { w: 880, hiLast: true, cls: 'seen', aria: 'Real-robot success rates on seen scenes' });
+    bars($('#chart-unseen'), [['Unseen', 'backgrounds'], ['Unseen', 'clutter'], ['Avg', '']],
+      OOD.map((o, i) => ({ name: ['Fast-WAM', 'Flex-π', 'Obj-WAM (ours)'][i], vals: o, color: COL[i + 1], ours: i === 2 })),
+      { w: 370, hiLast: true, cls: 'unseen', aria: 'Real-robot success rates on unseen backgrounds and clutter' });
+  })();
+
+  // ---------------- BibTeX copy (clipboard API may be blocked in sandboxed frames) ----------------
+  $('#copy-bib').addEventListener('click', async (e) => {
+    const text = $('#bib-text').textContent;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (err) {
+      const r = document.createRange(); r.selectNodeContents($('#bib-text'));
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      try { ok = document.execCommand('copy'); } catch (err2) { ok = false; }
+    }
+    e.target.textContent = ok ? 'Copied' : 'Select and copy';
+    setTimeout(() => { e.target.textContent = 'Copy'; }, 1600);
+  });
+
+  // ---------------- lightbox ----------------
+  const lb = $('#lightbox');
+  $$('img[data-zoom]').forEach((img) => img.addEventListener('click', () => { $('img', lb).src = img.src; lb.classList.add('open'); }));
+  lb.addEventListener('click', () => lb.classList.remove('open'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+})();
+</script>
+</body>
+</html>
